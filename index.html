@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>wuzhengSIM卡管理</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; background: #f0f2f5; color: #333; }
+
+/* ===== 顶部导航 ===== */
+.top-header { height: 56px; background: #fff; border-bottom: 1px solid #e8e8e8; display: flex; align-items: center; padding: 0 24px; position: fixed; top: 0; left: 0; right: 0; z-index: 100; }
+.logo { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 600; color: #0057b8; margin-right: 40px; }
+.logo .logo-icon { width: 32px; height: 32px; background: linear-gradient(135deg, #0057b8, #0070e0); border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 16px; }
+.top-nav { display: flex; align-items: center; gap: 8px; flex: 1; }
+.top-nav a { padding: 6px 16px; border-radius: 6px; color: #555; text-decoration: none; font-size: 14px; transition: all .2s; }
+.top-nav a:hover { color: #0057b8; background: #f0f5ff; }
+.top-nav a.active { color: #0057b8; background: #e6f0ff; font-weight: 600; }
+.top-right { display: flex; align-items: center; gap: 16px; color: #666; font-size: 14px; }
+.top-right .user { display: flex; align-items: center; gap: 8px; }
+.top-right .avatar { width: 30px; height: 30px; border-radius: 50%; background: #0057b8; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+
+/* ===== 页面主体 ===== */
+.page-body { padding: 72px 24px 24px; max-width: 1600px; margin: 0 auto; }
+.page-title { font-size: 20px; font-weight: 600; margin-bottom: 16px; }
+.page-title .desc { font-size: 13px; color: #999; font-weight: 400; margin-left: 12px; }
+
+/* ===== 卡片容器 ===== */
+.card { background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 20px; }
+
+/* ===== 查询区域 ===== */
+.filter-bar { padding: 20px 20px 8px; }
+.filter-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; }
+.filter-item { display: flex; flex-direction: column; gap: 6px; }
+.filter-item label { font-size: 13px; color: #666; }
+.filter-item input, .filter-item select { height: 34px; padding: 0 10px; border: 1px solid #d9d9d9; border-radius: 6px; font-size: 14px; outline: none; min-width: 160px; background: #fff; transition: border .2s; }
+.filter-item input:focus, .filter-item select:focus { border-color: #0057b8; box-shadow: 0 0 0 2px rgba(0,87,184,.1); }
+.btn { height: 34px; padding: 0 18px; border: 1px solid #d9d9d9; border-radius: 6px; background: #fff; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all .2s; }
+.btn:hover { border-color: #0057b8; color: #0057b8; }
+.btn-primary { background: #0057b8; border-color: #0057b8; color: #fff; }
+.btn-primary:hover { background: #0068d6; border-color: #0068d6; color: #fff; }
+.btn-danger { color: #e02020; }
+.btn-danger:hover { border-color: #e02020; }
+.btn-sm { height: 28px; padding: 0 10px; font-size: 13px; border-radius: 4px; }
+.filter-actions { display: flex; gap: 10px; margin-left: auto; }
+
+/* ===== 表格 ===== */
+.table-wrap { padding: 8px 20px 20px; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+thead th { background: #fafafa; color: #555; font-weight: 600; text-align: left; padding: 12px 10px; border-bottom: 1px solid #f0f0f0; white-space: nowrap; }
+tbody td { padding: 11px 10px; border-bottom: 1px solid #f5f5f5; white-space: nowrap; }
+tbody tr:hover { background: #f5faff; }
+.mono { font-family: "Consolas", "Courier New", monospace; font-size: 13px; color: #333; }
+
+/* ===== 状态标签 ===== */
+.tag { display: inline-block; padding: 2px 10px; border-radius: 10px; font-size: 12px; line-height: 18px; }
+.tag-green { background: #f0fff4; color: #0a7d33; border: 1px solid #b7ebc8; }
+.tag-blue { background: #e6f0ff; color: #0057b8; border: 1px solid #bcd7ff; }
+.tag-orange { background: #fff7e6; color: #b26b00; border: 1px solid #ffe0b0; }
+.tag-red { background: #fff1f0; color: #c72222; border: 1px solid #ffc9c7; }
+.tag-gray { background: #f5f5f5; color: #888; border: 1px solid #e0e0e0; }
+.tag-purple { background: #f9f0ff; color: #722ed1; border: 1px solid #e0c6ff; }
+
+/* ===== 操作链接 ===== */
+.op-link { color: #0057b8; cursor: pointer; margin-right: 12px; font-size: 13px; }
+.op-link:hover { text-decoration: underline; }
+.op-link.danger { color: #e02020; }
+
+/* ===== 分页 ===== */
+.pagination { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 14px 20px; font-size: 13px; color: #666; }
+.pagination .page-btn { width: 30px; height: 30px; border: 1px solid #d9d9d9; border-radius: 4px; background: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.pagination .page-btn:hover:not(:disabled) { border-color: #0057b8; color: #0057b8; }
+.pagination .page-btn:disabled { opacity: .4; cursor: not-allowed; }
+.pagination .page-btn.active { background: #0057b8; border-color: #0057b8; color: #fff; }
+
+/* ===== 进度条 ===== */
+.progress { width: 100px; height: 8px; background: #f0f0f0; border-radius: 4px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 8px; }
+.progress > i { display: block; height: 100%; background: linear-gradient(90deg, #0057b8, #3d8bfd); border-radius: 4px; }
+
+/* ===== 模态框 ===== */
+.modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 200; display: none; align-items: center; justify-content: center; }
+.modal-mask.show { display: flex; }
+.modal { background: #fff; border-radius: 8px; width: 520px; max-width: 92vw; box-shadow: 0 6px 24px rgba(0,0,0,.2); }
+.modal-head { padding: 16px 24px; border-bottom: 1px solid #f0f0f0; font-size: 16px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+.modal-close { cursor: pointer; color: #999; font-size: 18px; }
+.modal-close:hover { color: #333; }
+.modal-body { padding: 24px; }
+.modal-body .detail-row { display: flex; margin-bottom: 14px; font-size: 14px; }
+.modal-body .detail-row .k { width: 130px; color: #888; flex-shrink: 0; }
+.modal-body .detail-row .v { color: #333; word-break: break-all; }
+.modal-foot { padding: 12px 24px; border-top: 1px solid #f0f0f0; display: flex; justify-content: flex-end; gap: 10px; }
+
+/* ===== 统计卡片 ===== */
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
+.stat-card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.stat-card .label { font-size: 13px; color: #888; margin-bottom: 8px; }
+.stat-card .value { font-size: 26px; font-weight: 700; }
+.stat-card .value.blue { color: #0057b8; }
+.stat-card .value.green { color: #0a7d33; }
+.stat-card .value.orange { color: #b26b00; }
+.stat-card .value.red { color: #c72222; }
+
+@media (max-width: 900px) {
+  .stat-grid { grid-template-columns: repeat(2, 1fr); }
+  .filter-item input, .filter-item select { min-width: 100%; }
+  .filter-item { flex: 1; }
+}
+</style>
+</head>
+<body>
+
+<!-- 顶部导航 -->
+<header class="top-header">
+  <div class="logo">
+    <div class="logo-icon">WZ</div>
+    <span>wuzhengSIM卡管理</span>
+  </div>
+  <nav class="top-nav">
+    <a href="#/card/card-list/list" data-page="card" class="active">卡号列表</a>
+    <a href="#/card/sms/list" data-page="sms">短信发送</a>
+    <a href="#/card/batchoperate/list" data-page="batch">批量操作</a>
+  </nav>
+  <div class="top-right">
+    <span>管理账号</span>
+    <div class="user">
+      <div class="avatar">管</div>
+      <span>admin</span>
+    </div>
+  </div>
+</header>
+
+<div class="page-body">
+
+  <!-- ============ 卡号列表 ============ -->
+  <section id="page-card" class="page-section">
+    <div class="page-title">卡号列表<span class="desc">SIM 卡资源管理</span></div>
+    <div class="stat-grid">
+      <div class="stat-card"><div class="label">卡片总数</div><div class="value blue" id="stat-total">0</div></div>
+      <div class="stat-card"><div class="label">正常使用中</div><div class="value green" id="stat-active">0</div></div>
+      <div class="stat-card"><div class="label">停用/销户</div><div class="value orange" id="stat-stop">0</div></div>
+      <div class="stat-card"><div class="label">测试/待激活</div><div class="value red" id="stat-test">0</div></div>
+    </div>
+
+    <div class="card">
+      <div class="filter-bar">
+        <div class="filter-row">
+          <div class="filter-item"><label>ICCID</label><input id="f-iccid" placeholder="请输入 ICCID"></div>
+          <div class="filter-item"><label>MSISDN</label><input id="f-msisdn" placeholder="请输入 MSISDN"></div>
+          <div class="filter-item"><label>IMSI</label><input id="f-imsi" placeholder="请输入 IMSI"></div>
+          <div class="filter-item"><label>卡状态</label>
+            <select id="f-status">
+              <option value="">全部</option>
+              <option value="正常">正常</option>
+              <option value="停用">停用</option>
+              <option value="销户">销户</option>
+              <option value="测试">测试</option>
+              <option value="待激活">待激活</option>
+            </select>
+          </div>
+          <div class="filter-item"><label>批次ID</label><input id="f-batch" placeholder="请输入批次ID"></div>
+          <div class="filter-actions">
+            <button class="btn btn-primary" onclick="searchCards()">查 询</button>
+            <button class="btn" onclick="resetCardFilter()">重 置</button>
+          </div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ICCID</th><th>IMSI</th><th>MSISDN</th><th>IMEI</th>
+              <th>卡状态</th><th>生命周期</th><th>套餐信息</th><th>总用量</th><th>剩余用量</th>
+              <th>批次ID</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="card-tbody"></tbody>
+        </table>
+      </div>
+      <div class="pagination" id="card-pagination"></div>
+    </div>
+  </section>
+
+  <!-- ============ 短信发送 ============ -->
+  <section id="page-sms" class="page-section" style="display:none">
+    <div class="page-title">短信发送<span class="desc">SIM 卡短信收发记录</span></div>
+    <div class="card" style="margin-bottom:16px">
+      <div class="filter-bar" style="padding-bottom:16px">
+        <div class="filter-row">
+          <div class="filter-item"><label>统计时间</label>
+            <select id="sms-stat-range" onchange="onSmsStatRangeChange()">
+              <option value="">全部时间</option>
+              <option value="today">今天</option>
+              <option value="7d">近7天</option>
+              <option value="30d">近30天</option>
+            </select>
+          </div>
+          <div class="filter-item"><label>开始时间</label><input type="datetime-local" id="sms-stat-from"></div>
+          <div class="filter-item"><label>结束时间</label><input type="datetime-local" id="sms-stat-to"></div>
+          <div class="filter-actions">
+            <button class="btn btn-primary" onclick="applySmsStat()">统 计</button>
+            <button class="btn" onclick="resetSmsStat()">重 置</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="stat-grid">
+      <div class="stat-card"><div class="label">短信总数</div><div class="value blue" id="sms-stat-total">0</div></div>
+      <div class="stat-card"><div class="label">发送成功</div><div class="value green" id="sms-stat-send">0</div></div>
+      <div class="stat-card"><div class="label">接收成功</div><div class="value orange" id="sms-stat-accept">0</div></div>
+      <div class="stat-card"><div class="label">发送失败</div><div class="value red" id="sms-stat-fail">0</div></div>
+    </div>
+
+    <div class="card">
+      <div class="filter-bar">
+        <div class="filter-row">
+          <div class="filter-item"><label>短信ID</label><input id="f-smsid" placeholder="请输入短信ID"></div>
+          <div class="filter-item"><label>收件人/发件人</label><input id="f-smspn" placeholder="MSISDN 号码"></div>
+          <div class="filter-item"><label>发送状态</label>
+            <select id="f-sendstatus">
+              <option value="">全部</option>
+              <option value="发送成功">发送成功</option>
+              <option value="发送失败">发送失败</option>
+              <option value="发送中">发送中</option>
+            </select>
+          </div>
+          <div class="filter-item"><label>接收状态</label>
+            <select id="f-acceptstatus">
+              <option value="">全部</option>
+              <option value="已接收">已接收</option>
+              <option value="未接收">未接收</option>
+            </select>
+          </div>
+          <div class="filter-actions">
+            <button class="btn btn-primary" onclick="searchSms()">查 询</button>
+            <button class="btn" onclick="resetSmsFilter()">重 置</button>
+            <button class="btn btn-primary" onclick="openSendSms()" style="background:#0a7d33;border-color:#0a7d33">✉ 发送短信</button>
+          </div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>短信ID</th><th>发件人</th><th>收件人</th><th>短信内容</th>
+              <th>发送状态</th><th>接收状态</th><th>发送时间</th><th>接收时间</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="sms-tbody"></tbody>
+        </table>
+      </div>
+      <div class="pagination" id="sms-pagination"></div>
+    </div>
+  </section>
+
+  <!-- ============ 批量操作 ============ -->
+  <section id="page-batch" class="page-section" style="display:none">
+    <div class="page-title">批量操作<span class="desc">批量开卡 / 停卡 / 销户 / 改套餐任务记录</span></div>
+    <div class="card">
+      <div class="filter-bar">
+        <div class="filter-row">
+          <div class="filter-item"><label>批次ID</label><input id="f-batchid" placeholder="请输入批次ID"></div>
+          <div class="filter-item"><label>操作内容</label><input id="f-batchop" placeholder="如：批量激活"></div>
+          <div class="filter-item"><label>操作账号</label><input id="f-batchacc" placeholder="请输入操作账号"></div>
+          <div class="filter-actions">
+            <button class="btn btn-primary" onclick="searchBatch()">查 询</button>
+            <button class="btn" onclick="resetBatchFilter()">重 置</button>
+            <button class="btn btn-primary" onclick="openBatchOperate()">⚙ 批量操作</button>
+          </div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>批次ID</th><th>操作内容</th><th>任务总数</th><th>成功数</th><th>失败数</th>
+              <th>处理进度</th><th>操作账号</th><th>操作时间</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="batch-tbody"></tbody>
+        </table>
+      </div>
+      <div class="pagination" id="batch-pagination"></div>
+    </div>
+  </section>
+</div>
+
+<!-- 详情弹窗 -->
+<div class="modal-mask" id="detail-mask">
+  <div class="modal">
+    <div class="modal-head"><span id="detail-title">详情</span><span class="modal-close" onclick="closeModal()">✕</span></div>
+    <div class="modal-body" id="detail-body"></div>
+    <div class="modal-foot"><button class="btn" onclick="closeModal()">关 闭</button></div>
+  </div>
+</div>
+
+<!-- 发送短信弹窗 -->
+<div class="modal-mask" id="sms-mask">
+  <div class="modal" style="width:600px">
+    <div class="modal-head"><span>发送短信</span><span class="modal-close" onclick="closeSmsModal()">✕</span></div>
+    <div class="modal-body">
+      <div class="detail-row">
+        <div class="k">收件人号码</div>
+        <div class="v" style="flex:1">
+          <input id="sms-to" style="width:100%;height:34px;border:1px solid #d9d9d9;border-radius:6px;padding:0 10px;font-size:14px;outline:none" placeholder="请输入收件人 MSISDN，多个号码用逗号分隔">
+        </div>
+      </div>
+      <div class="detail-row">
+        <div class="k">短信内容</div>
+        <div class="v" style="flex:1">
+          <textarea id="sms-content" rows="4" style="width:100%;border:1px solid #d9d9d9;border-radius:6px;padding:10px;font-size:14px;outline:none;resize:vertical" placeholder="请输入短信内容"></textarea>
+          <div style="font-size:12px;color:#999;margin-top:6px">已输入 <span id="sms-count">0</span> / 500 字</div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeSmsModal()">取 消</button>
+      <button class="btn btn-primary" onclick="doSendSms()" style="background:#0a7d33;border-color:#0a7d33">发 送</button>
+    </div>
+  </div>
+</div>
+
+<!-- 批量操作弹窗 -->
+<div class="modal-mask" id="batch-mask">
+  <div class="modal" style="width:620px">
+    <div class="modal-head"><span>批量操作</span><span class="modal-close" onclick="closeBatchModal()">✕</span></div>
+    <div class="modal-body">
+      <div class="detail-row">
+        <div class="k">操作类型</div>
+        <div class="v" style="flex:1">
+          <select id="batch-type" style="width:100%;height:34px;border:1px solid #d9d9d9;border-radius:6px;padding:0 10px;font-size:14px;outline:none;background:#fff">
+            <option value="变更">变更</option>
+            <option value="查询">查询</option>
+            <option value="发送短信">发送短信</option>
+          </select>
+        </div>
+      </div>
+      <div class="detail-row">
+        <div class="k">短信内容</div>
+        <div class="v" style="flex:1">
+          <textarea id="batch-content" rows="6" style="width:100%;border:1px solid #d9d9d9;border-radius:6px;padding:10px;font-size:14px;outline:none;resize:vertical" placeholder="请输入短信内容"></textarea>
+          <div style="display:flex;align-items:center;gap:12px;margin-top:8px">
+            <span style="font-size:12px;color:#999">已输入 <span id="batch-count">0</span> / 500 字</span>
+            <label class="btn btn-sm" style="cursor:pointer;margin:0">📂 从文件导入<input type="file" id="batch-file" accept=".txt" style="display:none" onchange="importBatchFile(this)"></label>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeBatchModal()">取 消</button>
+      <button class="btn btn-primary" onclick="doBatchOperate()">提 交</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ================= 模拟数据 ================= */
+function rand(m, n) { return Math.floor(Math.random() * (n - m + 1)) + m; }
+function pad(n, l) { return String(n).padStart(l, '0'); }
+
+function genIccid(i) { return '898600' + pad(i, 13); }
+function genImsi(i) { return '46000' + pad(i, 10); }
+function genMsisdn(i) { return '138' + pad(i, 8); }
+function genImei(i) { return '86' + pad(i, 13); }
+
+const STATUS = ['正常', '正常', '正常', '停用', '销户', '测试', '待激活'];
+const LIFECYCLE = ['在用', '在用', '在用', '停用', '销户', '待激活', '测试'];
+const PACKAGES = ['物联网通用套餐-30M', '物联网通用套餐-100M', '车联网畅享套餐-500M', '工业级流量套餐-1G', '共享流量池套餐'];
+const CONTENT_POOL = [
+  '您的流量即将用尽，请及时续费', '设备已激活，欢迎使用', '您已成功订购流量套餐',
+  '尊敬的用户，您的账户余额不足', '恭喜您，流量套餐已生效', '设备绑定成功，请确认',
+  '您的卡已停用，如有疑问请联系客服', '流量使用达到80%，请注意'
+];
+const OPS = ['批量激活', '批量停用', '批量销户', '批量改套餐', '批量充值', '批量换卡'];
+
+function buildCards(n) {
+  const arr = [];
+  for (let i = 0; i < n; i++) {
+    const st = STATUS[rand(0, STATUS.length - 1)];
+    arr.push({
+      iccid: genIccid(rand(0, 9999999999999)),
+      imsi: genImsi(rand(0, 9999999999)),
+      msisdn: genMsisdn(rand(0, 99999999)),
+      imei: genImei(rand(0, 9999999999999)),
+      status: st,
+      lifeCycle: LIFECYCLE[STATUS.indexOf(st)],
+      pkg: PACKAGES[rand(0, PACKAGES.length - 1)],
+      totalUse: rand(0, 1024) + ' MB',
+      remain: rand(0, 1024) + ' MB',
+      batchId: 'B' + pad(rand(1, 9999), 4)
+    });
+  }
+  return arr;
+}
+
+function buildSms(n) {
+  const arr = [];
+  for (let i = 0; i < n; i++) {
+    const sendSt = ['发送成功', '发送成功', '发送失败', '发送中'][rand(0, 3)];
+    const acceptSt = sendSt === '发送成功' ? (Math.random() > 0.3 ? '已接收' : '未接收') : '未接收';
+    const h1 = pad(rand(0, 23), 2), m1 = pad(rand(0, 59), 2), s1 = pad(rand(0, 59), 2);
+    const h2 = pad(rand(0, 23), 2), m2 = pad(rand(0, 59), 2), s2 = pad(rand(0, 59), 2);
+    arr.push({
+      smsId: 'SMS' + pad(rand(0, 9999999), 7),
+      from: '1069' + pad(rand(0, 999999), 6),
+      to: genMsisdn(rand(0, 99999999)),
+      content: CONTENT_POOL[rand(0, CONTENT_POOL.length - 1)],
+      sendStatus: sendSt,
+      acceptStatus: acceptSt,
+      sendTime: `2026-08-${pad(rand(1, 30), 2)} ${h1}:${m1}:${s1}`,
+      acceptTime: acceptSt === '已接收' ? `2026-08-${pad(rand(1, 30), 2)} ${h2}:${m2}:${s2}` : '-'
+    });
+  }
+  return arr;
+}
+
+function buildBatch(n) {
+  const arr = [];
+  for (let i = 0; i < n; i++) {
+    const total = rand(10, 500);
+    const fail = rand(0, 20);
+    const succ = total - fail;
+    arr.push({
+      batchId: 'BATCH' + pad(rand(1, 9999), 4),
+      op: OPS[rand(0, OPS.length - 1)],
+      total, succ, fail,
+      progress: Math.min(100, rand(40, 100)),
+      account: ['admin', 'operator01', 'operator02', 'sale01'][rand(0, 3)],
+      opTime: `2026-08-${pad(rand(1, 30), 2)} ${pad(rand(0, 23), 2)}:${pad(rand(0, 59), 2)}:${pad(rand(0, 59), 2)}`
+    });
+  }
+  return arr;
+}
+
+const allCards = buildCards(58);
+const allSms = buildSms(45);
+const allBatch = buildBatch(28);
+
+/* ================= 通用分页 ================= */
+const PAGE_SIZE = 10;
+
+/* ================= 卡号列表 ================= */
+let cardPage = 1, smsPage = 1, batchPage = 1;
+
+function statusTag(s) {
+  const map = { '正常': 'tag-green', '停用': 'tag-orange', '销户': 'tag-red', '测试': 'tag-purple', '待激活': 'tag-gray' };
+  return `<span class="tag ${map[s] || 'tag-gray'}">${s}</span>`;
+}
+
+function renderCards(list, page) {
+  const start = (page - 1) * PAGE_SIZE;
+  const rows = list.slice(start, start + PAGE_SIZE);
+  const tbody = document.getElementById('card-tbody');
+  if (!rows.length) { tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;color:#999;padding:40px">暂无数据</td></tr>'; }
+  else {
+    tbody.innerHTML = rows.map(c => `
+      <tr>
+        <td class="mono">${c.iccid}</td>
+        <td class="mono">${c.imsi}</td>
+        <td class="mono">${c.msisdn}</td>
+        <td class="mono">${c.imei}</td>
+        <td>${statusTag(c.status)}</td>
+        <td>${c.lifeCycle}</td>
+        <td>${c.pkg}</td>
+        <td>${c.totalUse}</td>
+        <td>${c.remain}</td>
+        <td class="mono">${c.batchId}</td>
+        <td>
+          <span class="op-link" onclick='showCardDetail(${JSON.stringify(c).replace(/'/g, "&#39;")})'>详情</span>
+          <span class="op-link">停用</span>
+          <span class="op-link danger">销户</span>
+        </td>
+      </tr>`).join('');
+  }
+  renderPagination('card-pagination', list.length, page, p => { cardPage = p; renderCards(getCardFiltered(), cardPage); });
+}
+
+function renderPagination(elId, total, page, cb) {
+  const el = document.getElementById(elId);
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const cbName = '_cb_' + elId.replace(/-/g, '_');
+  window[cbName] = cb;
+  let html = `<span>共 ${total} 条记录</span>`;
+  html += `<button class="page-btn" ${page <= 1 ? 'disabled' : ''} onclick="${cbName}(${page - 1})">‹</button>`;
+  const start = Math.max(1, page - 2), end = Math.min(pages, page + 2);
+  for (let i = start; i <= end; i++) {
+    html += `<button class="page-btn ${i === page ? 'active' : ''}" onclick="${cbName}(${i})">${i}</button>`;
+  }
+  html += `<button class="page-btn" ${page >= pages ? 'disabled' : ''} onclick="${cbName}(${page + 1})">›</button>`;
+  html += `<span>第 ${page}/${pages} 页</span>`;
+  el.innerHTML = html;
+}
+
+function getCardFiltered() {
+  const iccid = document.getElementById('f-iccid').value.trim().toLowerCase();
+  const msisdn = document.getElementById('f-msisdn').value.trim();
+  const imsi = document.getElementById('f-imsi').value.trim().toLowerCase();
+  const st = document.getElementById('f-status').value;
+  const batch = document.getElementById('f-batch').value.trim().toLowerCase();
+  return allCards.filter(c =>
+    (!iccid || c.iccid.toLowerCase().includes(iccid)) &&
+    (!msisdn || c.msisdn.includes(msisdn)) &&
+    (!imsi || c.imsi.toLowerCase().includes(imsi)) &&
+    (!st || c.status === st) &&
+    (!batch || c.batchId.toLowerCase().includes(batch))
+  );
+}
+
+function searchCards() { cardPage = 1; renderCards(getCardFiltered(), 1); }
+function resetCardFilter() {
+  ['f-iccid', 'f-msisdn', 'f-imsi', 'f-batch'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('f-status').value = '';
+  cardPage = 1; renderCards(allCards, 1);
+}
+
+/* ================= 短信发送 ================= */
+function renderSms(list, page) {
+  const start = (page - 1) * PAGE_SIZE;
+  const rows = list.slice(start, start + PAGE_SIZE);
+  const tbody = document.getElementById('sms-tbody');
+  if (!rows.length) { tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:#999;padding:40px">暂无数据</td></tr>'; }
+  else {
+    tbody.innerHTML = rows.map(s => `
+      <tr>
+        <td class="mono">${s.smsId}</td>
+        <td class="mono">${s.from}</td>
+        <td class="mono">${s.to}</td>
+        <td title="${s.content}" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${s.content}</td>
+        <td>${smsStatusTag(s.sendStatus)}</td>
+        <td>${s.acceptStatus === '已接收' ? '<span class="tag tag-green">已接收</span>' : '<span class="tag tag-gray">未接收</span>'}</td>
+        <td>${s.sendTime}</td>
+        <td>${s.acceptTime}</td>
+        <td><span class="op-link" onclick='showSmsDetail(${JSON.stringify(s).replace(/'/g, "&#39;")})'>详情</span></td>
+      </tr>`).join('');
+  }
+  renderPagination('sms-pagination', list.length, page, p => { smsPage = p; renderSms(getSmsFiltered(), smsPage); });
+}
+
+function smsStatusTag(s) {
+  if (s === '发送成功') return '<span class="tag tag-green">发送成功</span>';
+  if (s === '发送失败') return '<span class="tag tag-red">发送失败</span>';
+  return '<span class="tag tag-orange">发送中</span>';
+}
+
+function getSmsFiltered() {
+  const id = document.getElementById('f-smsid').value.trim().toLowerCase();
+  const pn = document.getElementById('f-smspn').value.trim();
+  const ss = document.getElementById('f-sendstatus').value;
+  const as = document.getElementById('f-acceptstatus').value;
+  return allSms.filter(s =>
+    (!id || s.smsId.toLowerCase().includes(id)) &&
+    (!pn || s.from.includes(pn) || s.to.includes(pn)) &&
+    (!ss || s.sendStatus === ss) &&
+    (!as || s.acceptStatus === as)
+  );
+}
+
+function searchSms() { smsPage = 1; renderSms(getSmsFiltered(), 1); }
+function resetSmsFilter() {
+  ['f-smsid', 'f-smspn'].forEach(id => document.getElementById(id).value = '');
+  ['f-sendstatus', 'f-acceptstatus'].forEach(id => document.getElementById(id).value = '');
+  smsPage = 1; renderSms(allSms, 1);
+}
+
+/* ================= 发送短信 ================= */
+function openSendSms() {
+  document.getElementById('sms-to').value = '';
+  document.getElementById('sms-content').value = '';
+  document.getElementById('sms-count').textContent = '0';
+  document.getElementById('sms-mask').classList.add('show');
+}
+function closeSmsModal() { document.getElementById('sms-mask').classList.remove('show'); }
+
+document.addEventListener('input', e => {
+  if (e.target && e.target.id === 'sms-content') {
+    document.getElementById('sms-count').textContent = e.target.value.length;
+  }
+});
+
+function nowStr() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+function doSendSms() {
+  const toRaw = document.getElementById('sms-to').value.trim();
+  const content = document.getElementById('sms-content').value.trim();
+  if (!toRaw) { alert('请输入收件人号码'); return; }
+  if (!content) { alert('请输入短信内容'); return; }
+  const toList = [...new Set(toRaw.split(/[,，;；\s]+/).filter(Boolean))];
+  const time = nowStr();
+  toList.forEach((num, i) => {
+    allSms.unshift({
+      smsId: 'SMS' + pad(rand(0, 9999999), 7),
+      from: '1069' + pad(rand(0, 999999), 6),
+      to: num,
+      content,
+      sendStatus: '发送中',
+      acceptStatus: '未接收',
+      sendTime: time,
+      acceptTime: '-'
+    });
+  });
+  // 模拟发送结果：1.5 秒后更新为成功
+  setTimeout(() => {
+    const t = nowStr();
+    allSms.slice(0, toList.length).forEach(s => { s.sendStatus = '发送成功'; s.acceptTime = t; });
+    renderSms(getSmsFiltered(), smsPage);
+    updateStats();
+  }, 1500);
+  closeSmsModal();
+  smsPage = 1;
+  renderSms(allSms, 1);
+  updateStats();
+  alert(`短信已发送至 ${toList.length} 个号码`);
+}
+
+/* ================= 批量操作 ================= */
+function renderBatch(list, page) {
+  const start = (page - 1) * PAGE_SIZE;
+  const rows = list.slice(start, start + PAGE_SIZE);
+  const tbody = document.getElementById('batch-tbody');
+  if (!rows.length) { tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:#999;padding:40px">暂无数据</td></tr>'; }
+  else {
+    tbody.innerHTML = rows.map(b => `
+      <tr>
+        <td class="mono">${b.batchId}</td>
+        <td>${b.op}</td>
+        <td>${b.total}</td>
+        <td style="color:#0a7d33;font-weight:600">${b.succ}</td>
+        <td style="color:#c72222;font-weight:600">${b.fail}</td>
+        <td><div class="progress"><i style="width:${b.progress}%"></i></div>${b.progress}%</td>
+        <td>${b.account}</td>
+        <td>${b.opTime}</td>
+        <td><span class="op-link" onclick='showBatchDetail(${JSON.stringify(b).replace(/'/g, "&#39;")})'>详情</span></td>
+      </tr>`).join('');
+  }
+  renderPagination('batch-pagination', list.length, page, p => { batchPage = p; renderBatch(getBatchFiltered(), batchPage); });
+}
+
+function getBatchFiltered() {
+  const id = document.getElementById('f-batchid').value.trim().toLowerCase();
+  const op = document.getElementById('f-batchop').value.trim();
+  const acc = document.getElementById('f-batchacc').value.trim().toLowerCase();
+  return allBatch.filter(b =>
+    (!id || b.batchId.toLowerCase().includes(id)) &&
+    (!op || b.op.includes(op)) &&
+    (!acc || b.account.toLowerCase().includes(acc))
+  );
+}
+
+function searchBatch() { batchPage = 1; renderBatch(getBatchFiltered(), 1); }
+function resetBatchFilter() {
+  ['f-batchid', 'f-batchop', 'f-batchacc'].forEach(id => document.getElementById(id).value = '');
+  batchPage = 1; renderBatch(allBatch, 1);
+}
+
+/* ================= 批量操作 ================= */
+function openBatchOperate() {
+  document.getElementById('batch-type').value = '发送短信';
+  document.getElementById('batch-content').value = '';
+  updateBatchCount();
+  document.getElementById('batch-file').value = '';
+  document.getElementById('batch-mask').classList.add('show');
+}
+function closeBatchModal() { document.getElementById('batch-mask').classList.remove('show'); }
+
+// 短信内容变化时更新字数
+document.addEventListener('input', e => {
+  if (e.target && e.target.id === 'batch-content') updateBatchCount();
+});
+
+function getBatchContent() {
+  return document.getElementById('batch-content').value.trim();
+}
+function updateBatchCount() { document.getElementById('batch-count').textContent = getBatchContent().length; }
+
+// 从文件导入短信内容
+function importBatchFile(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const txt = ev.target.result;
+    const cur = document.getElementById('batch-content').value.trim();
+    document.getElementById('batch-content').value = cur ? cur + '\n' + txt : txt;
+    updateBatchCount();
+  };
+  reader.readAsText(file, 'utf-8');
+  input.value = '';
+}
+
+// 提交批量操作
+function doBatchOperate() {
+  const type = document.getElementById('batch-type').value;
+  const content = getBatchContent();
+  if (!content) { alert('请输入短信内容'); return; }
+
+  const total = rand(20, 100);
+  const batchId = 'BATCH' + pad(rand(1, 99999), 5);
+  const account = 'admin';
+  const opTime = nowStr();
+
+  const rec = { batchId, op: type, total, succ: 0, fail: 0, progress: 0, account, opTime };
+  allBatch.unshift(rec);
+
+  // 发送短信操作：同步在短信发送页面生成一条记录
+  if (type === '发送短信') {
+    allSms.unshift({
+      smsId: 'SMS' + pad(rand(0, 9999999), 7),
+      from: '1069' + pad(rand(0, 999999), 6),
+      to: '批量(' + total + ')',
+      content,
+      sendStatus: '发送中',
+      acceptStatus: '未接收',
+      sendTime: opTime,
+      acceptTime: '-'
+    });
+  }
+
+  // 模拟分批处理进度
+  const steps = [15, 35, 60, 85, 100];
+  steps.forEach((pct, i) => {
+    setTimeout(() => {
+      const fail = Math.floor(total * (0.02 + Math.random() * 0.04));
+      rec.progress = pct;
+      rec.succ = pct === 100 ? total - fail : Math.floor(total * pct / 100);
+      rec.fail = pct === 100 ? fail : 0;
+      renderBatch(getBatchFiltered(), batchPage);
+      // 发送短信完成后回执
+      if (type === '发送短信' && pct === 100) {
+        allSms[0].sendStatus = '发送成功';
+        allSms[0].acceptTime = nowStr();
+        renderSms(getSmsFiltered(), smsPage);
+        updateStats();
+      }
+    }, (i + 1) * 600);
+  });
+
+  closeBatchModal();
+  batchPage = 1;
+  renderBatch(allBatch, 1);
+  renderSms(getSmsFiltered(), smsPage);
+  updateStats();
+  alert(`批量操作已提交：${type}，任务规模 ${total}，批次号 ${batchId}`);
+}
+
+/* ================= 详情弹窗 ================= */
+function openModal(title, html) {
+  document.getElementById('detail-title').textContent = title;
+  document.getElementById('detail-body').innerHTML = html;
+  document.getElementById('detail-mask').classList.add('show');
+}
+function closeModal() { document.getElementById('detail-mask').classList.remove('show'); }
+
+function showCardDetail(c) {
+  openModal('卡号详情', `
+    <div class="detail-row"><div class="k">ICCID</div><div class="v mono">${c.iccid}</div></div>
+    <div class="detail-row"><div class="k">IMSI</div><div class="v mono">${c.imsi}</div></div>
+    <div class="detail-row"><div class="k">MSISDN</div><div class="v mono">${c.msisdn}</div></div>
+    <div class="detail-row"><div class="k">IMEI</div><div class="v mono">${c.imei}</div></div>
+    <div class="detail-row"><div class="k">卡状态</div><div class="v">${statusTag(c.status)}</div></div>
+    <div class="detail-row"><div class="k">生命周期</div><div class="v">${c.lifeCycle}</div></div>
+    <div class="detail-row"><div class="k">套餐信息</div><div class="v">${c.pkg}</div></div>
+    <div class="detail-row"><div class="k">总用量</div><div class="v">${c.totalUse}</div></div>
+    <div class="detail-row"><div class="k">剩余用量</div><div class="v">${c.remain}</div></div>
+    <div class="detail-row"><div class="k">批次ID</div><div class="v mono">${c.batchId}</div></div>`);
+}
+
+function showSmsDetail(s) {
+  openModal('短信详情', `
+    <div class="detail-row"><div class="k">短信ID</div><div class="v mono">${s.smsId}</div></div>
+    <div class="detail-row"><div class="k">发件人</div><div class="v mono">${s.from}</div></div>
+    <div class="detail-row"><div class="k">收件人</div><div class="v mono">${s.to}</div></div>
+    <div class="detail-row"><div class="k">短信内容</div><div class="v">${s.content}</div></div>
+    <div class="detail-row"><div class="k">发送状态</div><div class="v">${smsStatusTag(s.sendStatus)}</div></div>
+    <div class="detail-row"><div class="k">接收状态</div><div class="v">${s.acceptStatus === '已接收' ? '<span class="tag tag-green">已接收</span>' : '<span class="tag tag-gray">未接收</span>'}</div></div>
+    <div class="detail-row"><div class="k">发送时间</div><div class="v">${s.sendTime}</div></div>
+    <div class="detail-row"><div class="k">接收时间</div><div class="v">${s.acceptTime}</div></div>`);
+}
+
+function showBatchDetail(b) {
+  openModal('批量操作详情', `
+    <div class="detail-row"><div class="k">批次ID</div><div class="v mono">${b.batchId}</div></div>
+    <div class="detail-row"><div class="k">操作内容</div><div class="v">${b.op}</div></div>
+    <div class="detail-row"><div class="k">任务总数</div><div class="v">${b.total}</div></div>
+    <div class="detail-row"><div class="k">成功数</div><div class="v" style="color:#0a7d33">${b.succ}</div></div>
+    <div class="detail-row"><div class="k">失败数</div><div class="v" style="color:#c72222">${b.fail}</div></div>
+    <div class="detail-row"><div class="k">处理进度</div><div class="v">${b.progress}%</div></div>
+    <div class="detail-row"><div class="k">操作账号</div><div class="v">${b.account}</div></div>
+    <div class="detail-row"><div class="k">操作时间</div><div class="v">${b.opTime}</div></div>`);
+}
+
+/* ================= 菜单切换 ================= */
+function switchPage(page) {
+  document.querySelectorAll('.page-section').forEach(s => s.style.display = 'none');
+  document.getElementById('page-' + page).style.display = '';
+  document.querySelectorAll('.top-nav a').forEach(a => a.classList.toggle('active', a.dataset.page === page));
+}
+
+function hashRoute() {
+  const h = location.hash;
+  if (h.includes('sms')) switchPage('sms');
+  else if (h.includes('batchoperate')) switchPage('batch');
+  else switchPage('card');
+}
+
+window.addEventListener('hashchange', hashRoute);
+
+/* ================= 统计 ================= */
+/* ================= 短信发送统计（时间查询） ================= */
+// 解析 YYYY-MM-DD HH:mm:ss 或 YYYY-MM-DDTHH:mm 为时间戳，失败返回 null
+function parseTimeStr(str) {
+  if (!str) return null;
+  const t = String(str).trim().replace('T', ' ');
+  const m = t.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ ](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+  if (!m) return null;
+  const d = new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+  return isNaN(d.getTime()) ? null : d.getTime();
+}
+
+// 获取当前统计时间范围 {from, to}（毫秒时间戳，to 含当天末尾）
+function getSmsTimeRange() {
+  const from = parseTimeStr(document.getElementById('sms-stat-from').value);
+  const toRaw = document.getElementById('sms-stat-to').value;
+  let to = null;
+  if (toRaw) {
+    to = parseTimeStr(toRaw);
+    if (to) {
+      // 若只选了日期粒度，把结束时间延伸到当天 23:59:59.999
+      if (!toRaw.includes('T')) to += 24 * 3600 * 1000 - 1;
+      else to += 999;
+    }
+  }
+  return { from, to };
+}
+
+// 快捷时间范围选择
+function onSmsStatRangeChange() {
+  const v = document.getElementById('sms-stat-range').value;
+  const now = new Date();
+  const fmt = d => {
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  };
+  document.getElementById('sms-stat-from').value = '';
+  document.getElementById('sms-stat-to').value = '';
+  if (v === 'today') {
+    document.getElementById('sms-stat-from').value = fmt(now);
+  } else if (v === '7d') {
+    const d = new Date(now.getTime() - 6 * 24 * 3600 * 1000);
+    document.getElementById('sms-stat-from').value = fmt(d);
+  } else if (v === '30d') {
+    const d = new Date(now.getTime() - 29 * 24 * 3600 * 1000);
+    document.getElementById('sms-stat-from').value = fmt(d);
+  }
+  applySmsStat();
+}
+
+// 统计范围 + 现有查询条件过滤
+function getSmsStatList() {
+  const { from, to } = getSmsTimeRange();
+  return getSmsFiltered().filter(s => {
+    const t = parseTimeStr(s.sendTime);
+    if (t === null) return true;
+    if (from !== null && t < from) return false;
+    if (to !== null && t > to) return false;
+    return true;
+  });
+}
+
+function applySmsStat() { updateStats(); }
+
+function resetSmsStat() {
+  document.getElementById('sms-stat-range').value = '';
+  document.getElementById('sms-stat-from').value = '';
+  document.getElementById('sms-stat-to').value = '';
+  applySmsStat();
+}
+
+function updateStats() {
+  const cards = getCardFiltered();
+  document.getElementById('stat-total').textContent = cards.length;
+  document.getElementById('stat-active').textContent = cards.filter(c => c.status === '正常').length;
+  document.getElementById('stat-stop').textContent = cards.filter(c => c.status === '停用' || c.status === '销户').length;
+  document.getElementById('stat-test').textContent = cards.filter(c => c.status === '测试' || c.status === '待激活').length;
+
+  const sms = getSmsStatList();
+  document.getElementById('sms-stat-total').textContent = sms.length;
+  document.getElementById('sms-stat-send').textContent = sms.filter(s => s.sendStatus === '发送成功').length;
+  document.getElementById('sms-stat-accept').textContent = sms.filter(s => s.acceptStatus === '已接收').length;
+  document.getElementById('sms-stat-fail').textContent = sms.filter(s => s.sendStatus === '发送失败').length;
+}
+
+/* ================= 初始化 ================= */
+document.querySelectorAll('.top-nav a').forEach(a => {
+  a.addEventListener('click', () => { renderCards(getCardFiltered(), cardPage); renderSms(getSmsFiltered(), smsPage); renderBatch(getBatchFiltered(), batchPage); updateStats(); });
+});
+
+renderCards(allCards, 1);
+renderSms(allSms, 1);
+renderBatch(allBatch, 1);
+updateStats();
+hashRoute();
+</script>
+</body>
+</html>
