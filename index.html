@@ -143,6 +143,7 @@ pre.json { background:#1f2430; color:#d6e4ff; padding:14px; border-radius:6px; o
     <a href="#/cards" data-nav="cards" title="卡号列表">卡号列表</a>
     <a href="#/apn" data-nav="apn" title="双APN大流量卡">双APN大流量卡</a>
     <a href="#/pool" data-nav="pool" title="流量池管理">流量池管理</a>
+    <a href="#/poolbuy" data-nav="poolbuy" title="流量购买">流量购买</a>
     <a href="#/fee" data-nav="fee" title="费用管理">费用管理</a>
     <a href="#/logs" data-nav="logs" title="操作记录">操作记录</a>
   </nav>
@@ -216,6 +217,36 @@ pre.json { background:#1f2430; color:#d6e4ff; padding:14px; border-radius:6px; o
         </div>
       </div>
       <div class="table-wrap" id="pool-table"></div>
+    </div>
+  </section>
+
+  <!-- 流量购买 -->
+  <section id="page-poolbuy" class="page-section">
+    <div class="page-title">流量购买<span class="desc">CMIOT_API23R08 单卡大流量订购</span></div>
+    <div class="hint">设置两张流量购买卡，分别归属双APN群组与车联网群组，通过对应卡按 CMIOT_API23R08 单卡接口购买大额度流量（10GB / 50GB / 100GB / 200GB）。同一卡号同类型 3 分钟内仅可办理一次。</div>
+    <div class="grid2">
+      <div class="card">
+        <div class="filter-bar" style="border:0"><b>流量购买卡配置</b></div>
+        <div class="modal-body" style="padding:6px 18px 18px">
+          <div class="form-grid">
+            <div class="form-item"><label>购买卡</label><select class="form-input" id="pb-card"></select></div>
+            <div class="form-item"><label>大流量包</label><select class="form-input" id="pb-pkg">
+              <option value="g10">10GB · 50元</option><option value="g50">50GB · 200元</option>
+              <option value="g100">100GB · 350元</option><option value="g200">200GB · 600元</option>
+            </select></div>
+          </div>
+          <div id="pb-info" style="margin-top:16px"></div>
+        </div>
+        <div class="modal-foot"><button class="btn btn-primary" data-op="pb-buy">确认购买</button></div>
+      </div>
+      <div class="card">
+        <div class="filter-bar" style="border:0"><b>办理结果</b></div>
+        <div class="modal-body" style="padding:18px" id="pb-result"><span class="mini">选择购买卡与流量包后点击「确认购买」。</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="filter-bar" style="border:0;display:flex;justify-content:space-between"><b>购买记录</b><button class="btn btn-sm" data-op="pb-refresh">刷新</button></div>
+      <div class="table-wrap" id="pb-orders"></div>
     </div>
   </section>
 
@@ -533,6 +564,14 @@ function buildDemoCards() {
       extraStatus[i % 5], (i * 7350) % 900000];
     out.push(makeDemo(n, isApn ? '双APN大流量卡' : '车联网卡', v, statusText));
   }
+  const buyApn = makeDemo(901, '双APN大流量卡', ['信息部','流量购买卡','cmiot-apn1','cmiot-apn2','大流量购买套餐','2',0], statusText);
+  Object.assign(buyApn, {iccid:'89860420260000000901', imsi:'4600400000000901', msisdn:'1440000000901',
+    pool_id:'POOL-APN-01', remark:'流量购买卡-双APN群组'});
+  out.push(buyApn);
+  const buyVeh = makeDemo(902, '车联网卡', ['车联网运维','流量购买卡','cmiot','','物联网通用套餐-100M','2',0], statusText);
+  Object.assign(buyVeh, {iccid:'89860420260000000902', imsi:'4600400000000902', msisdn:'1440000000902',
+    imei:'8600000000000902', vin:'LSVAA4182N2000902', pool_id:'POOL-VEH-01', remark:'流量购买卡-车联网群组'});
+  out.push(buyVeh);
   return out;
 }
 function makeDemo(i, type, v, statusText) {
@@ -582,7 +621,7 @@ function offlinePools() {
       percent:p.total_kb ? Math.round(used / p.total_kb * 1000) / 10 : 0};
   });
 }
-const state = { cards:[], logs:[], pools:[], fees:[], unassigned:0, poolDetail:null, gcIccid:'',
+const state = { cards:[], logs:[], pools:[], fees:[], orders:[], unassigned:0, poolDetail:null, gcIccid:'',
   feeQuery:{msisdn:'',vin:'',iccid:'',ts:'',txn_result:''},
   pages:{all:1,apn:1,pool:1,fee:1,logs:1}, online:false, mode:'demo', detail:null };
 
@@ -631,10 +670,12 @@ function offlineLoad() {
     const c = localStorage.getItem('sim_platform_cards');
     const l = localStorage.getItem('sim_platform_logs');
     const f = localStorage.getItem('sim_platform_fees');
+    const o = localStorage.getItem('sim_platform_orders');
     state.cards = c ? JSON.parse(c) : DEMO_CARDS.map(x => ({...x}));
     state.logs = l ? JSON.parse(l) : [];
     state.fees = f ? JSON.parse(f) : DEMO_FEES.map(x => ({...x}));
-  } catch(e) { state.cards = DEMO_CARDS.map(x => ({...x})); state.logs = []; state.fees = DEMO_FEES.map(x => ({...x})); }
+    state.orders = o ? JSON.parse(o) : [];
+  } catch(e) { state.cards = DEMO_CARDS.map(x => ({...x})); state.logs = []; state.fees = DEMO_FEES.map(x => ({...x})); state.orders = []; }
   const have = new Set(state.cards.map(c => c.iccid));
   DEMO_CARDS.filter(c => Number(String(c.iccid).slice(-10)) >= 15).forEach(c => {
     if (!have.has(c.iccid)) state.cards.push({...c});
@@ -660,6 +701,7 @@ function offlineSave() {
     localStorage.setItem('sim_platform_cards', JSON.stringify(state.cards));
     localStorage.setItem('sim_platform_logs', JSON.stringify(state.logs));
     localStorage.setItem('sim_platform_fees', JSON.stringify(state.fees));
+    localStorage.setItem('sim_platform_orders', JSON.stringify(state.orders));
   } catch(e) {}
 }
 function offlineLog(iccid, action, result) {
@@ -670,13 +712,14 @@ function offlineLog(iccid, action, result) {
 /* ============ 数据加载 ============ */
 async function loadAll() {
   try {
-    const [st, cs, lg, ps, fs] = await Promise.all([api('/api/status'), api('/api/cards'), api('/api/logs'), api('/api/pools'), api('/api/fees')]);
+    const [st, cs, lg, ps, fs, os] = await Promise.all([api('/api/status'), api('/api/cards'), api('/api/logs'), api('/api/pools'), api('/api/fees'), api('/api/pool/orders')]);
     state.online = true;
     state.mode = st.mode;
     state.cards = cs.cards || [];
     state.logs = lg.logs || [];
     state.pools = ps.pools || [];
     state.fees = fs.fees || [];
+    state.orders = os.orders || [];
     state.unassigned = ps.unassigned || 0;
     $('source-badge').className = 'source ' + (st.mode === 'live' ? 'live' : 'demo');
     $('source-badge').textContent = st.mode === 'live' ? '已接入移动平台' : '演示数据模式';
@@ -744,6 +787,10 @@ function pagerHtml(key, page, pages, total) {
 }
 function cardGroup(card) {
   return state.pools.find(p => p.id === card.pool_id) || null;
+}
+function groupNameById(gid, poolId) {
+  const p = state.pools.find(x => x.group_id === gid) || state.pools.find(x => x.id === poolId);
+  return p ? (p.name || '') : '';
 }
 function apn2Display(card) {
   const gid = cardGroup(card)?.group_id || '';
@@ -851,7 +898,7 @@ function renderLogs() {
   rows.forEach(l => { h += `<tr><td>${esc(l.ts)}</td><td class="mono">${esc(l.iccid)}</td><td>${esc(l.action)}</td><td>${esc(String(l.detail||'').slice(0,100))}</td><td>${esc(String(l.result||'').slice(0,180))}</td></tr>`; });
   el.innerHTML = h + '</tbody></table></div>' + pagerHtml('logs',page,pages,list.length);
 }
-function renderAll() { refreshTables(); renderPools(); renderFees(); }
+function renderAll() { refreshTables(); renderPools(); renderFees(); renderPoolBuy(); }
 
 /* ============ 流量池管理 ============ */
 function filteredPools() {
@@ -1165,6 +1212,78 @@ async function saveRecharge() {
   } catch(e) { notify(e.message,'err'); }
 }
 
+/* ============ 流量购买 ============ */
+const PB_PACKAGES = {
+  g10:{name:'10GB 大流量包', gb:10, price:50}, g50:{name:'50GB 大流量包', gb:50, price:200},
+  g100:{name:'100GB 大流量包', gb:100, price:350}, g200:{name:'200GB 大流量包', gb:200, price:600}
+};
+function pbCards(poolId) {
+  return state.cards.filter(c => c.pool_id === poolId && /流量购买卡/.test(c.remark || ''));
+}
+function pbCard() { return state.cards.find(c => c.iccid === $('pb-card')?.value) || null; }
+function renderPoolBuy() {
+  if (!$('pb-info')) return;
+  const useSel = $('pb-card');
+  const all = [...pbCards('POOL-APN-01'), ...pbCards('POOL-VEH-01')];
+  const curUse = useSel.value;
+  useSel.innerHTML = all.map(c => `<option value="${esc(c.iccid)}">${esc(c.iccid)} · ${esc((c.remark || '').replace('流量购买卡-',''))}</option>`).join('')
+    || '<option value="">暂无购买卡</option>';
+  if (curUse && all.some(c => c.iccid === curUse)) useSel.value = curUse;
+  const card = pbCard();
+  const pool = card ? state.pools.find(p => p.id === card.pool_id) : null;
+  $('pb-info').innerHTML = card
+    ? `<div class="data-box"><h4>当前购买卡</h4>
+        <div class="detail-row"><div class="k">ICCID / MSISDN</div><div class="v mono">${esc(card.iccid)} / ${esc(card.msisdn || '-')}</div></div>
+        <div class="detail-row"><div class="k">所属分组</div><div class="v">${esc(pool?.group_id || '-')} · ${esc(pool?.name || '-')}</div></div>
+        <div class="detail-row"><div class="k">卡类型</div><div class="v">${esc(card.card_type || '-')}</div></div>
+        <div class="detail-row"><div class="k">办理接口</div><div class="v">CMIOT_API23R08 单卡订购</div></div></div>`
+    : '<span class="mini">请先在两组中各配置一张流量购买卡</span>';
+  const orders = state.orders || [];
+  let h = '<div class="table-wrap"><table><thead><tr><th>时间</th><th>订单号</th><th>购买卡</th><th>群组ID</th>'
+    + '<th>流量包</th><th>流量</th><th>金额</th><th>状态</th><th>结果</th></tr></thead><tbody>';
+  if (!orders.length) h += '<tr><td colspan="9" style="text-align:center;color:#999;padding:30px">暂无购买记录</td></tr>';
+  orders.forEach(o => {
+    h += `<tr><td class="mini">${esc(o.ts || '-')}</td><td class="mono">${esc(o.id)}</td>
+      <td class="mono">${esc(o.iccid || o.pool_id || '-')}</td>
+      <td class="mono">${esc(o.group_id || '-')}<span class="mini">${esc(groupNameById(o.group_id, o.pool_id) || '未分配')}</span></td>
+      <td>${esc(o.pkg_name || '-')}</td><td>${Number(o.data_gb || 0)} GB</td>
+      <td>¥${Number(o.amount || 0).toFixed(2)}</td><td>${statusTag(o.status === '成功' ? '已激活（正常）' : (o.status || '-'))}</td>
+      <td class="mini" style="max-width:280px">${esc(o.detail || '-')}</td></tr>`;
+  });
+  $('pb-orders').innerHTML = h + '</tbody></table></div>';
+}
+async function purchasePoolBuy() {
+  const card = pbCard();
+  if (!card) return notify('请先选择流量购买卡','err');
+  const pkgKey = $('pb-pkg').value, pkg = PB_PACKAGES[pkgKey];
+  if (!window.confirm(`确认通过购买卡 ${card.iccid} 订购「${pkg.name}」？金额 ¥${pkg.price.toFixed(2)}`)) return;
+  try {
+    let res;
+    if (state.online) {
+      res = await post('/api/pool/purchase', {iccid:card.iccid, pkg:pkgKey});
+      if (!res.ok) throw new Error(res.error || '购买失败');
+      await loadAll();
+    } else {
+      const stamp = Date.now();
+      res = {ok:true, order_id:'PO'+stamp, status:'成功', success:1, total:1,
+             message:`已通过购买卡 ${card.iccid} 订购 ${pkg.name}`};
+      const pool = state.pools.find(p => p.id === card.pool_id);
+      state.orders.unshift({id:res.order_id, ts:new Date().toLocaleString('zh-CN', {hour12:false}),
+        pool_id:card.pool_id, group_id:pool?.group_id || '', iccid:card.iccid, msisdn:card.msisdn || '',
+        pkg:pkgKey, pkg_name:pkg.name, data_gb:pkg.gb, amount:pkg.price, card_count:1,
+        order_nums:'DEMO'+stamp, status:'成功', detail:'演示办理成功'});
+      offlineLog(card.iccid, '流量购买', pkg.name);
+      offlineSave();
+      renderPoolBuy();
+    }
+    $('pb-result').innerHTML = `<div class="data-box"><h4>办理结果 · ${esc(res.order_id || '')}</h4>
+      <div class="detail-row"><div class="k">状态</div><div class="v">${esc(res.status || '-')}</div></div>
+      <div class="detail-row"><div class="k">成功</div><div class="v">${res.success || 0} / ${res.total || 0}</div></div>
+      <div class="detail-row"><div class="k">说明</div><div class="v">${esc(res.message || '')}</div></div></div>`;
+    notify(res.message || '办理完成', res.ok ? 'ok' : 'err');
+  } catch(e) { notify(e.message,'err'); }
+}
+
 /* ============ 详情 ============ */
 function first(arr) { return Array.isArray(arr) ? (arr[0] || {}) : {}; }
 function unwrap(arr, key) {
@@ -1459,6 +1578,8 @@ document.addEventListener('click', async e => {
   else if (op === 'fee-save') saveRecharge();
   else if (op === 'close-fee-edit') closeModal('fee-edit-mask');
   else if (op === 'fee-export') window.open(API_BASE + '/api/fees/export', '_blank');
+  else if (op === 'pb-buy') purchasePoolBuy();
+  else if (op === 'pb-refresh') renderPoolBuy();
   else if (op === 'apn2-toggle') toggleApn2(iccid, btn.dataset.val);
   else if (op === 'detail-apn2' && state.detail) {
     openAction([state.detail.card.iccid]);
@@ -1517,6 +1638,7 @@ document.addEventListener('change', e => {
   if (e.target.id === 'log-type') renderLogs();
   if (e.target.id === 'gc-pool') updateGcName();
   if (e.target.id === 'f-fee-type') applyFeeType();
+  if (e.target.id === 'pb-card') renderPoolBuy();
 });
 document.addEventListener('input', e => {
   if (e.target.id && /^(all|apn)-(kw|dept)$/.test(e.target.id)) refreshTables();
@@ -1542,7 +1664,7 @@ function switchPage(page) {
 }
 function hashRoute() {
   const page = location.hash.replace('#/', '') || 'overview';
-  switchPage(['overview','cards','apn','pool','fee','logs'].includes(page) ? page : 'overview');
+  switchPage(['overview','cards','apn','pool','poolbuy','fee','logs'].includes(page) ? page : 'overview');
 }
 window.addEventListener('hashchange', hashRoute);
 
