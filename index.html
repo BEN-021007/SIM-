@@ -145,6 +145,7 @@ pre.json { background:#1f2430; color:#d6e4ff; padding:14px; border-radius:6px; o
     <a href="#/pool" data-nav="pool" title="流量池管理">流量池管理</a>
     <a href="#/poolbuy" data-nav="poolbuy" title="流量购买">流量购买</a>
     <a href="#/fee" data-nav="fee" title="费用管理">费用管理</a>
+    <a href="#/sms" data-nav="sms" title="短信下发">短信下发</a>
     <a href="#/logs" data-nav="logs" title="操作记录">操作记录</a>
   </nav>
   <div class="side-foot">中移物联卡 V5 接口<br>本地台账管理</div>
@@ -253,19 +254,21 @@ pre.json { background:#1f2430; color:#d6e4ff; padding:14px; border-radius:6px; o
   <!-- 费用管理 -->
   <section id="page-fee" class="page-section">
     <div class="page-title">费用管理<span class="desc">SIM 卡费用缴纳台账</span></div>
-    <div class="hint">按手机号码、VIN、ICCID、时间或交易结果查询充值记录；点击「充值」可登记一笔新的缴费。</div>
+    <div class="hint">按手机号码、VIN、ICCID、开始时间、结束时间或交易结果查询充值记录；点击「充值」可登记一笔新的缴费。</div>
     <div class="card">
       <div class="filter-bar">
         <div class="filter-row">
           <div class="filter-item"><label>手机号码</label><input id="fee-msisdn" placeholder="手机号码"></div>
           <div class="filter-item"><label>VIN</label><input id="fee-vin" placeholder="VIN"></div>
           <div class="filter-item"><label>ICCID</label><input id="fee-iccid" placeholder="ICCID"></div>
-          <div class="filter-item"><label>时间</label><input id="fee-ts" placeholder="YYYY-MM-DD"></div>
+          <div class="filter-item"><label>开始时间</label><input id="fee-start" type="date"></div>
+          <div class="filter-item"><label>结束时间</label><input id="fee-end" type="date"></div>
           <div class="filter-item"><label>交易结果</label><select id="fee-result">
             <option value="">全部</option><option>成功</option><option>失败</option>
           </select></div>
           <div class="filter-actions">
             <button class="btn btn-primary" data-op="fee-query">查询</button>
+            <button class="btn" data-op="fee-reset">重置</button>
             <button class="btn btn-green" data-op="fee-recharge">充值</button>
             <button class="btn" data-op="fee-export">导出 CSV</button>
           </div>
@@ -554,7 +557,7 @@ function buildDemoCards() {
   ];
   const statusText = {'1':'待激活','2':'已激活（正常）','4':'停机','6':'可测试','7':'库存'};
   veh.forEach((v,i) => out.push(makeDemo(i+1,'车联网卡',v,statusText)));
-  apn.forEach((v,j) => out.push(makeDemo(j+10,'双APN大流量卡',v,statusText)));
+  apn.forEach((v,j) => { const n = j+10; if (n !== 13) out.push(makeDemo(n,'双APN大流量卡',v,statusText)); });
   const extraStatus = ['2','4','6','1','7'];
   for (let i = 0; i < 100; i++) {
     const n = 15 + i, isApn = i % 5 === 0, dep = veh[i % veh.length];
@@ -591,8 +594,10 @@ function makeDemo(i, type, v, statusText) {
 }
 const DEMO_CARDS = buildDemoCards();
 const DEMO_POOLS = [
-  {id:'POOL-APN-01', name:'双APN专线共享流量池', group_id:'G10001', pool_type:'流量池共享', total_kb:100*1024*1024, remark:'双APN大流量卡主备链路共享'},
-  {id:'POOL-VEH-01', name:'车联网共享流量池', group_id:'G10003', pool_type:'流量池', total_kb:50*1024*1024, remark:'车联网卡集中共享流量'}
+  {id:'POOL-APN-01', name:'双APN专线共享流量池', group_id:'G10001', pool_type:'流量池共享', total_kb:100*1024*1024,
+    base_quota_kb:100*1024*1024, purchased_kb:0, quota_month:'', remark:'双APN大流量卡主备链路共享'},
+  {id:'POOL-VEH-01', name:'车联网共享流量池', group_id:'G10003', pool_type:'流量池', total_kb:50*1024*1024,
+    base_quota_kb:50*1024*1024, purchased_kb:0, quota_month:'', remark:'车联网卡集中共享流量'}
 ];
 const DEMO_FEES = Array.from({length:8}, (_, i) => {
   const feeType = ['初次开通','用户续费','厂家补贴'][i % 3];
@@ -611,7 +616,30 @@ const DEMO_FEES = Array.from({length:8}, (_, i) => {
     end_time: first ? ts.replace(String(y), String(y+1)) : (i === 7 ? '2026-11-30' : '2026-12-31')
   };
 });
+function planQuotaKb(name) {
+  const m = String(name || '').match(/(\d+(?:\.\d+)?)\s*([GMT])/i);
+  if (!m) return 0;
+  const factors = {T:1024*1024*1024, G:1024*1024, M:1024};
+  return Number(m[1]) * (factors[m[2].toUpperCase()] || 1);
+}
+function currentMonth() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
+}
+function refreshOfflineQuotas(force) {
+  const month = currentMonth();
+  state.pools.forEach(p => {
+    if (!force && p.quota_month === month) return;
+    const base = state.cards.filter(c => c.pool_id === p.id)
+      .reduce((s,c) => s + planQuotaKb(c.plan_name), 0);
+    const purchased = Number(p.purchased_kb || 0);
+    p.base_quota_kb = base;
+    p.total_kb = base + purchased;
+    p.quota_month = month;
+  });
+}
 function offlinePools() {
+  refreshOfflineQuotas();
   const base = state.pools && state.pools.length ? state.pools : DEMO_POOLS;
   return base.map(p => {
     const members = state.cards.filter(c => c.pool_id === p.id);
@@ -622,7 +650,7 @@ function offlinePools() {
   });
 }
 const state = { cards:[], logs:[], pools:[], fees:[], orders:[], unassigned:0, poolDetail:null, gcIccid:'',
-  feeQuery:{msisdn:'',vin:'',iccid:'',ts:'',txn_result:''},
+  feeQuery:{msisdn:'',vin:'',iccid:'',start:'',end:'',txn_result:''},
   pages:{all:1,apn:1,pool:1,fee:1,logs:1}, online:false, mode:'demo', detail:null };
 
 function syncFeeCardsOffline() {
@@ -671,16 +699,26 @@ function offlineLoad() {
     const l = localStorage.getItem('sim_platform_logs');
     const f = localStorage.getItem('sim_platform_fees');
     const o = localStorage.getItem('sim_platform_orders');
+    const p = localStorage.getItem('sim_platform_pools');
     state.cards = c ? JSON.parse(c) : DEMO_CARDS.map(x => ({...x}));
     state.logs = l ? JSON.parse(l) : [];
     state.fees = f ? JSON.parse(f) : DEMO_FEES.map(x => ({...x}));
     state.orders = o ? JSON.parse(o) : [];
-  } catch(e) { state.cards = DEMO_CARDS.map(x => ({...x})); state.logs = []; state.fees = DEMO_FEES.map(x => ({...x})); state.orders = []; }
+    state.pools = p ? JSON.parse(p) : DEMO_POOLS.map(x => ({...x}));
+  } catch(e) { state.cards = DEMO_CARDS.map(x => ({...x})); state.logs = []; state.fees = DEMO_FEES.map(x => ({...x})); state.orders = []; state.pools = DEMO_POOLS.map(x => ({...x})); }
+  const deletedCard = '89860420260000000013';
+  const deletedMsisdn = '144000000013';
+  state.cards = state.cards.filter(c => c.iccid !== deletedCard && c.msisdn !== deletedMsisdn);
+  state.fees = state.fees.filter(f => f.iccid !== deletedCard && f.msisdn !== deletedMsisdn);
+  state.orders = state.orders.filter(o => o.iccid !== deletedCard && o.msisdn !== deletedMsisdn);
+  state.logs = state.logs.filter(l => l.iccid !== deletedCard);
   const have = new Set(state.cards.map(c => c.iccid));
   DEMO_CARDS.filter(c => Number(String(c.iccid).slice(-10)) >= 15).forEach(c => {
     if (!have.has(c.iccid)) state.cards.push({...c});
   });
   state.cards.forEach(c => {
+    if (c.iccid === '89860420260000000901') { c.pool_id = 'POOL-APN-01'; c.fee_auto_pool = 'POOL-APN-01'; }
+    if (c.iccid === '89860420260000000902') { c.pool_id = 'POOL-VEH-01'; c.fee_auto_pool = 'POOL-VEH-01'; }
     if (c.pool_id === 'POOL-APN-02') c.pool_id = 'POOL-APN-01';
     if (c.card_type === '车联网卡') {
       c.plan_name = '物联网通用套餐-100M';
@@ -694,6 +732,18 @@ function offlineLoad() {
       localStorage.setItem('sim_platform_fix_008', '1');
     }
   } catch(e) {}
+  try {
+    if (!localStorage.getItem('sim_platform_quota_split_v1')) {
+      const adds = {};
+      state.orders.forEach(o => {
+        if (o.status === '成功' && o.pool_id) adds[o.pool_id] = (adds[o.pool_id] || 0) + Number(o.data_gb || 0);
+      });
+      state.pools.forEach(p => { p.purchased_kb = (adds[p.id] || 0) * 1024 * 1024; });
+      localStorage.setItem('sim_platform_quota_split_v1', '1');
+      localStorage.setItem('sim_platform_quota_v1', '1');
+    }
+    refreshOfflineQuotas(true);
+  } catch(e) {}
   syncFeeCardsOffline();
 }
 function offlineSave() {
@@ -702,6 +752,7 @@ function offlineSave() {
     localStorage.setItem('sim_platform_logs', JSON.stringify(state.logs));
     localStorage.setItem('sim_platform_fees', JSON.stringify(state.fees));
     localStorage.setItem('sim_platform_orders', JSON.stringify(state.orders));
+    localStorage.setItem('sim_platform_pools', JSON.stringify(state.pools));
   } catch(e) {}
 }
 function offlineLog(iccid, action, result) {
@@ -744,7 +795,12 @@ function filterBarHtml(prefix, showType, transferTarget) {
     <div class="filter-item"><label>卡状态</label><select id="${prefix}-status"><option value="">全部</option><option value="正常">正常</option><option value="停机">停机</option><option value="待激活">待激活/测试/库存</option></select></div>
     ${showType ? '<div class="filter-item"><label>卡类型</label><select id="' + prefix + '-type"><option value="">全部</option><option>车联网卡</option><option>双APN大流量卡</option><option>其他物联卡</option></select></div>' : ''}
     <div class="filter-item"><label>部门</label><input id="${prefix}-dept" placeholder="所属部门"></div>
+    ${prefix === 'apn' ? `
+    <div class="filter-item"><label>APN2状态</label><select id="apn-apn2"><option value="">全部</option><option value="on">开启</option><option value="off">关闭</option></select></div>
+    <div class="filter-item"><label>开始时间</label><input id="apn-start" type="date"></div>
+    <div class="filter-item"><label>结束时间</label><input id="apn-end" type="date"></div>` : ''}
     <div class="filter-actions">
+      ${prefix === 'apn' ? '<button class="btn btn-primary" data-op="apn-query">查询</button>' : ''}
       <button class="btn" data-op="reset-filter" data-prefix="${prefix}">重置</button>
       <button class="btn" data-op="sync" data-prefix="${prefix}">同步所选</button>
       ${transferTarget ? `<button class="btn" data-op="bulk-transfer" data-type="${transferTarget}">批量转入${transferTarget === '双APN大流量卡' ? '双APN' : '车联网'}</button>` : ''}
@@ -764,6 +820,9 @@ function filteredCards(prefix, type) {
   const tp = $(prefix+'-type')?.value || '';
   const dep = ($(prefix+'-dept')?.value || '').trim().toLowerCase();
   const feeIds = prefix === 'apn' ? feeIccids() : null;
+  const apn2 = prefix === 'apn' ? ($('apn-apn2')?.value || '') : '';
+  const startDate = prefix === 'apn' ? ($('apn-start')?.value || '') : '';
+  const endDate = prefix === 'apn' ? ($('apn-end')?.value || '') : '';
   const statusOf = c => /正常|已激活/.test(c.live_status_text || '') ? '正常' : /停机|销户/.test(c.live_status_text || '') ? '停机' : '待激活';
   return state.cards.filter(c => {
     if (feeIds && !feeIds.has(String(c.iccid || '').trim())) return false;
@@ -771,6 +830,9 @@ function filteredCards(prefix, type) {
     if (tp && c.card_type !== tp) return false;
     if (st && statusOf(c) !== st) return false;
     if (dep && !String(c.department || '').toLowerCase().includes(dep)) return false;
+    if (apn2 && (apn2Display(c).on ? 'on' : 'off') !== apn2) return false;
+    if (startDate && !String(c.plan_start || '').includes(startDate)) return false;
+    if (endDate && !String(c.plan_expire || '').includes(endDate)) return false;
     if (kw) {
       const hay = [c.iccid,c.imsi,c.msisdn,c.imei,c.vin,c.owner,c.department,c.plan_name,c.apn1,c.apn2,cardGroup(c)?.group_id].join(' ').toLowerCase();
       if (!hay.includes(kw)) return false;
@@ -792,6 +854,8 @@ function groupNameById(gid, poolId) {
   const p = state.pools.find(x => x.group_id === gid) || state.pools.find(x => x.id === poolId);
   return p ? (p.name || '') : '';
 }
+const PURCHASE_CARD_ICCIDS = new Set(['89860420260000000901', '89860420260000000902']);
+function isPurchaseCard(c) { return PURCHASE_CARD_ICCIDS.has(String(c?.iccid || '')); }
 function apn2Display(card) {
   const gid = cardGroup(card)?.group_id || '';
   if (['G1001','G10001'].includes(gid)) return {on:true, forced:true, gid};
@@ -814,9 +878,10 @@ function renderCardTable(containerId, key, list, showDates, showApn2) {
   if (!rows.length) h += `<tr><td colspan="${showApn2 ? 16 : showDates ? 15 : 13}" style="text-align:center;color:#999;padding:36px">暂无数据</td></tr>`;
   rows.forEach(c => {
     const active = /正常|已激活/.test(c.live_status_text || '');
+    const locked = isPurchaseCard(c);
     const transferTo = c.card_type === '车联网卡' ? '双APN大流量卡' : c.card_type === '双APN大流量卡' ? '车联网卡' : '';
     h += `<tr>
-      <td><input type="checkbox" class="row-check" value="${esc(c.iccid)}"></td>
+      <td><input type="checkbox" class="row-check" value="${esc(c.iccid)}"${locked ? ' disabled' : ''}></td>
       <td class="mono">${esc(c.iccid)}</td>
       <td class="mono">${esc(c.msisdn || '-')}</td>
       <td class="mono">${esc(c.imsi || '-')}</td>
@@ -830,12 +895,12 @@ function renderCardTable(containerId, key, list, showDates, showApn2) {
       ${showApn2 ? (() => {
         const s = apn2Display(c);
         return `<td>${s.on ? '<span class="tag tag-green">开启</span>' : '<span class="tag tag-red">关闭</span>'}
-          ${s.forced ? '' : `<button class="op-link" data-op="apn2-toggle" data-iccid="${esc(c.iccid)}" data-val="${s.on ? 'apn2_off' : 'apn2_on'}">${s.on ? '关闭' : '开启'}</button>`}
+          ${s.forced || locked ? '' : `<button class="op-link" data-op="apn2-toggle" data-iccid="${esc(c.iccid)}" data-val="${s.on ? 'apn2_off' : 'apn2_on'}">${s.on ? '关闭' : '开启'}</button>`}
           <span class="mini">${esc(c.apn2 || '-')}</span></td>`;
       })() : ''}
       <td>${c.online === '在线' ? '<span class="tag tag-green">在线</span>' : '<span class="tag tag-gray">离线</span>'}</td>
       <td class="mini" style="max-width:110px">${esc(c.last_sync || '-')}</td>
-      <td>
+      <td>${locked ? '' : `
         <button class="op-link" data-op="detail" data-iccid="${esc(c.iccid)}">详情</button>
         <button class="op-link" data-op="sync-one" data-iccid="${esc(c.iccid)}">同步</button>
         ${showApn2 && transferTo === '车联网卡'
@@ -845,7 +910,7 @@ function renderCardTable(containerId, key, list, showDates, showApn2) {
             : ''}
         <button class="op-link" data-op="quick" data-iccid="${esc(c.iccid)}" data-val="${active?'stop':'resume'}">${active?'停机':'复机'}</button>
         ${showApn2 ? `<button class="op-link danger" data-op="delete-one" data-iccid="${esc(c.iccid)}">删除</button>` : ''}
-      </td></tr>`;
+      `}</td></tr>`;
   });
   h += '</tbody></table></div>' + pagerHtml(key, page, pages, list.length);
   el.innerHTML = h;
@@ -971,7 +1036,11 @@ async function savePool() {
       if (!res.ok) throw new Error(res.error || '保存失败');
     } else {
       const idx = state.pools.findIndex(p => p.id === id);
-      if (idx >= 0) Object.assign(state.pools[idx], body); else state.pools.push({...body, updated_at:new Date().toLocaleString('zh-CN')});
+      const purchased = idx >= 0 ? Number(state.pools[idx].purchased_kb || 0) : 0;
+      const saved = {...body, purchased_kb:purchased, base_quota_kb:Number(body.total_kb || 0),
+        total_kb:Number(body.total_kb || 0) + purchased, quota_month:currentMonth(),
+        updated_at:new Date().toLocaleString('zh-CN')};
+      if (idx >= 0) Object.assign(state.pools[idx], saved); else state.pools.push(saved);
       state.pools = offlinePools();
       state.unassigned = state.cards.filter(c => !c.pool_id).length;
       offlineLog(id, '编辑流量池', '已保存');
@@ -1037,6 +1106,9 @@ function fillPoolDetail() {
   $('pool-detail-title').textContent = p.name + ' · ' + p.id + (d.mode === 'live' ? '' : '（演示数据）');
   $('pool-detail-body').innerHTML =
     [['流量池ID',p.id],['名称',p.name],['群组ID',p.group_id],['类型',p.pool_type],
+     ['统计月份',p.quota_month || '-'],
+     ['本月基础额度（群组成员套餐）',kbText(p.base_quota_kb)],
+     ['累计购买（不清零）',kbText(p.purchased_kb)],
      ['总额度',kbText(sharing.totalAmount || p.total_kb)],['本月已用',kbText(sharing.useAmount || usage.useAmount || p.used_kb)],
      ['剩余额度',kbText(sharing.remainAmount || p.remain_kb)],
      ['使用率',(p.percent || 0) + '%'],['成员卡',(d.members || []).length + ' 张'],['更新时间',p.updated_at]]
@@ -1139,12 +1211,20 @@ function applyFeeType() {
     $('f-end').value = '';
   }
 }
+function resetFeeQuery() {
+  ['fee-msisdn','fee-vin','fee-iccid','fee-start','fee-end'].forEach(id => { const el = $(id); if (el) el.value = ''; });
+  const result = $('fee-result');
+  if (result) result.value = '';
+  state.feeQuery = {msisdn:'', vin:'', iccid:'', start:'', end:'', txn_result:''};
+  state.pages.fee = 1;
+}
 function readFeeQuery() {
   state.feeQuery = {
     msisdn: ($('fee-msisdn')?.value || '').trim().toLowerCase(),
     vin: ($('fee-vin')?.value || '').trim().toLowerCase(),
     iccid: ($('fee-iccid')?.value || '').trim().toLowerCase(),
-    ts: ($('fee-ts')?.value || '').trim().toLowerCase(),
+    start: ($('fee-start')?.value || '').trim().toLowerCase(),
+    end: ($('fee-end')?.value || '').trim().toLowerCase(),
     txn_result: ($('fee-result')?.value || '').trim().toLowerCase()
   };
   state.pages.fee = 1;
@@ -1155,7 +1235,8 @@ function filteredFees() {
     (!q.msisdn || String(f.msisdn || '').toLowerCase().includes(q.msisdn)) &&
     (!q.vin || String(f.vin || '').toLowerCase().includes(q.vin)) &&
     (!q.iccid || String(f.iccid || '').toLowerCase().includes(q.iccid)) &&
-    (!q.ts || String(f.ts || '').toLowerCase().includes(q.ts)) &&
+    (!q.start || String(f.start_time || '').toLowerCase().includes(q.start)) &&
+    (!q.end || String(f.end_time || '').toLowerCase().includes(q.end)) &&
     (!q.txn_result || String(f.txn_result || '').toLowerCase().includes(q.txn_result)));
 }
 function renderFees() {
@@ -1265,13 +1346,17 @@ async function purchasePoolBuy() {
       await loadAll();
     } else {
       const stamp = Date.now();
-      res = {ok:true, order_id:'PO'+stamp, status:'成功', success:1, total:1,
-             message:`已通过购买卡 ${card.iccid} 订购 ${pkg.name}`};
       const pool = state.pools.find(p => p.id === card.pool_id);
+      res = {ok:true, order_id:'PO'+stamp, status:'成功', success:1, total:1,
+             message:`已通过购买卡 ${card.iccid} 订购 ${pkg.name}，${pool?.name || '流量池'} 总额度增加 ${pkg.gb} GB`};
       state.orders.unshift({id:res.order_id, ts:new Date().toLocaleString('zh-CN', {hour12:false}),
         pool_id:card.pool_id, group_id:pool?.group_id || '', iccid:card.iccid, msisdn:card.msisdn || '',
         pkg:pkgKey, pkg_name:pkg.name, data_gb:pkg.gb, amount:pkg.price, card_count:1,
-        order_nums:'DEMO'+stamp, status:'成功', detail:'演示办理成功'});
+        order_nums:'DEMO'+stamp, status:'成功', detail:`演示办理成功，流量池总额度增加 ${pkg.gb} GB`});
+      if (pool) {
+        pool.purchased_kb = Number(pool.purchased_kb || 0) + pkg.gb * 1024 * 1024;
+        pool.total_kb = Number(pool.base_quota_kb || 0) + pool.purchased_kb;
+      }
       offlineLog(card.iccid, '流量购买', pkg.name);
       offlineSave();
       renderPoolBuy();
@@ -1551,10 +1636,14 @@ document.addEventListener('click', async e => {
   else if (op === 'close-action') closeModal('action-mask');
   else if (op === 'action-submit') submitAction();
   else if (op === 'export') window.open(API_BASE + '/api/cards/export', '_blank');
+  else if (op === 'apn-query') refreshTables();
   else if (op === 'reset-filter') {
     const p = btn.dataset.prefix;
     ['kw','dept'].forEach(k => { const el = $(p+'-'+k); if (el) el.value = ''; });
     ['status','type'].forEach(k => { const el = $(p+'-'+k); if (el) el.value = ''; });
+    if (p === 'apn') {
+      ['apn-apn2','apn-start','apn-end'].forEach(id => { const el = $(id); if (el) el.value = ''; });
+    }
     refreshTables();
   } else if (op === 'pool-add') openPoolEdit();
   else if (op === 'pool-edit') { const p = state.pools.find(x => x.id === btn.dataset.pool); if (p) openPoolEdit(p); }
@@ -1574,6 +1663,7 @@ document.addEventListener('click', async e => {
   else if (op === 'gc-confirm') confirmGroupChange();
   else if (op === 'close-group-change') closeModal('group-change-mask');
   else if (op === 'fee-query') { readFeeQuery(); renderFees(); }
+  else if (op === 'fee-reset') { resetFeeQuery(); renderFees(); }
   else if (op === 'fee-recharge') openRecharge();
   else if (op === 'fee-save') saveRecharge();
   else if (op === 'close-fee-edit') closeModal('fee-edit-mask');
@@ -1625,7 +1715,7 @@ async function toggleApn2(iccid, action) {
 document.addEventListener('change', e => {
   if (e.target.classList.contains('check-all')) {
     const table = e.target.closest('table');
-    table.querySelectorAll('.row-check').forEach(c => c.checked = e.target.checked);
+    table.querySelectorAll('.row-check').forEach(c => { if (!c.disabled) c.checked = e.target.checked; });
   }
   if (e.target.id === 'import-file' && e.target.files && e.target.files[0]) {
     const reader = new FileReader();
@@ -1639,11 +1729,13 @@ document.addEventListener('change', e => {
   if (e.target.id === 'gc-pool') updateGcName();
   if (e.target.id === 'f-fee-type') applyFeeType();
   if (e.target.id === 'pb-card') renderPoolBuy();
+  if (e.target.id === 'apn-apn2') refreshTables();
 });
 document.addEventListener('input', e => {
   if (e.target.id && /^(all|apn)-(kw|dept)$/.test(e.target.id)) refreshTables();
   if (e.target.id === 'log-kw') renderLogs();
   if (e.target.id === 'pool-kw') renderPools();
+  if (e.target.id === 'apn-start' || e.target.id === 'apn-end') refreshTables();
 });
 document.querySelectorAll('.modal-mask').forEach(m => m.addEventListener('click', e => {
   if (e.target === m) m.classList.remove('show');
@@ -1664,7 +1756,7 @@ function switchPage(page) {
 }
 function hashRoute() {
   const page = location.hash.replace('#/', '') || 'overview';
-  switchPage(['overview','cards','apn','pool','poolbuy','fee','logs'].includes(page) ? page : 'overview');
+  switchPage(['overview','cards','apn','pool','poolbuy','fee','sms','logs'].includes(page) ? page : 'overview');
 }
 window.addEventListener('hashchange', hashRoute);
 
